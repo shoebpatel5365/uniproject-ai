@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: uniproject-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: uniproject
+      POSTGRES_PASSWORD: uniproject_secret
+      POSTGRES_DB: uniproject_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U uniproject -d uniproject_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: uniproject-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: uniproject-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://uniproject:uniproject_secret@postgres:5432/uniproject_db
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: super_secret_jwt_signing_key_change_in_production_min_32_bytes_12345
+      JWT_REFRESH_SECRET: super_secret_jwt_refresh_key_change_in_production_min_32_bytes_67890
+      STORAGE_BACKEND: local
+      STORAGE_DIR: /app/storage_uploads
+      ENVIRONMENT: production
+    ports:
+      - "8000:8000"
+    volumes:
+      - backend_uploads:/app/storage_uploads
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: uniproject-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  postgres_data:
+  redis_data:
+  backend_uploads:
